@@ -59,12 +59,14 @@ final class EditorAdapter: NSObject {
         self.wrapsLines = wrapsLines
         let frame = NSRect(x: 0, y: 0, width: 700, height: 500)
         engine = EditorTextView(editorFrame: frame)
-        scrollView = NSScrollView(frame: frame)
+        scrollView = EditorScrollView(frame: frame)
         super.init()
         scrollView.documentView = engine
         scrollView.clipsToBounds = true
         scrollView.hasVerticalScroller = true
-        scrollView.scrollerStyle = .overlay
+        // Overlay thumbs fade even when more text is available, so the mouse loses its drag target.
+        scrollView.scrollerStyle = .legacy
+        scrollView.autohidesScrollers = true
         scrollView.automaticallyAdjustsContentInsets = false
         scrollView.drawsBackground = true
         scrollView.backgroundColor = .textBackgroundColor
@@ -110,7 +112,7 @@ final class EditorAdapter: NSObject {
     func position() -> EditorPosition {
         let range = selection
         let clip = scrollView.contentView
-        // Save the offset from the first column. The overlay ruler gives the clip a negative origin at the left edge.
+        // Save the offset from the first column, accounting for any leading inset of the clip view.
         let x = max(0, clip.bounds.minX + clip.contentInsets.left)
         return EditorPosition(location: range.location == NSNotFound ? 0 : range.location, length: range.length,
                               scrollX: Double(x), scrollY: Double(clip.bounds.minY))
@@ -466,5 +468,13 @@ final class EditorAdapter: NSObject {
             positionChanged?()
             visibleRangeChanged?()
         }
+    }
+}
+
+private final class EditorScrollView: NSScrollView {
+    // AppKit sets the style again when the system's scrollbar preference or pointing devices change.
+    override var scrollerStyle: NSScroller.Style {
+        get { super.scrollerStyle }
+        set { super.scrollerStyle = .legacy }
     }
 }
