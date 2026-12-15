@@ -1,0 +1,9 @@
+{
+  "object": [
+    {
+      "original": "https://github.com/tree-sitter/swift-tree-sitter",
+      "mirror": "https://github.com/ChimeHQ/SwiftTreeSitter"
+    }
+  ],
+  "version": 1
+}

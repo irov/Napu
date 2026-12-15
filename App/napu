@@ -1,0 +1,13 @@
+#!/bin/sh
+# napu: open files in Napu from Terminal. `napu --help` lists the options.
+#
+# The arguments are read by Napu's own executable, with the same code that reads JSON layouts in the app, so
+# mistakes are reported here with an exit status before anything opens.
+
+script=$(realpath "$0")
+app=${script%/Contents/SharedSupport/bin/napu}
+if [ "$app" = "$script" ] || [ ! -x "$app/Contents/MacOS/Napu" ]; then
+    echo "napu: run this from Napu.app/Contents/SharedSupport/bin or a link to it" >&2
+    exit 1
+fi
+exec "$app/Contents/MacOS/Napu" --napu-command "$@"

@@ -1,0 +1,175 @@
+name: Napu
+options:
+  deploymentTarget:
+    macOS: '14.0'
+  createIntermediateGroups: true
+  xcodeVersion: '27.2'
+  # Check SwiftPods before replacing the generated project.
+  preGenCommand: |
+    /bin/zsh -fc '
+      autoload -Uz is-at-least
+      if version=$(swiftpods --version 2>/dev/null) && [[ $version == <->.<->.<-> ]] && is-at-least 0.3.18 "$version"; then
+        exit 0
+      fi
+      echo "Napu requires SwiftPods 0.3.18 or later on PATH." >&2
+      exit 1'
+  postGenCommand: swiftpods install
+settings:
+  base:
+    SWIFT_VERSION: '5.0'
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: '-'
+    ENABLE_HARDENED_RUNTIME: YES
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: YES
+    GENERATE_INFOPLIST_FILE: YES
+    MARKETING_VERSION: '1.0'
+    CURRENT_PROJECT_VERSION: '1'
+    # Sparkle's appcast and the public EdDSA key that signs updates. Empty: no update checks (Sources/Updates.swift).
+    NAPU_UPDATE_FEED_URL: ''
+    NAPU_UPDATE_PUBLIC_KEY: ''
+targetTemplates:
+  NapuApplication:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: App
+        excludes: [Info.plist, NapuStore.entitlements, NapuHelp.md, napu]
+      - path: Vendor/Licenses
+        type: folder
+      - path: App/NapuHelp.md
+        buildPhase: resources
+      - path: LICENSE
+        buildPhase: resources
+      # SwiftPods downloads these grammars after XcodeGen writes the file references.
+      # Their upstream SwiftPM manifests can omit the scanner, so compile both C files here.
+      - path: SwiftPods/Overrides/tree-sitter-css/src/parser.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-css/src/scanner.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-css/queries
+        type: folder
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: NapuGrammars/css
+      - path: SwiftPods/Overrides/tree-sitter-javascript/src/parser.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-javascript/src/scanner.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-javascript/queries
+        type: folder
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: NapuGrammars/javascript
+      - path: SwiftPods/Overrides/tree-sitter-python/src/parser.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-python/src/scanner.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-python/queries
+        type: folder
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: NapuGrammars/python
+      - path: SwiftPods/Overrides/tree-sitter-yaml/src/parser.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-yaml/src/scanner.c
+        type: file
+        optional: true
+        compilerFlags: [-Wno-error]
+      - path: SwiftPods/Overrides/tree-sitter-yaml/queries
+        type: folder
+        optional: true
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: NapuGrammars/yaml
+    postCompileScripts:
+      - name: Install command line tool
+        script: |
+          mkdir -p "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/SharedSupport/bin"
+          install -m 755 "${SRCROOT}/App/napu" "${TARGET_BUILD_DIR}/${CONTENTS_FOLDER_PATH}/SharedSupport/bin/napu"
+        inputFiles: ["$(SRCROOT)/App/napu"]
+        outputFiles: ["$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/SharedSupport/bin/napu"]
+    settings:
+      base:
+        PRODUCT_NAME: Napu
+        PRODUCT_BUNDLE_IDENTIFIER: com.wonderland.napu
+        INFOPLIST_FILE: App/Info.plist
+        COMBINE_HIDPI_IMAGES: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Sources/NapuGrammarBindings.h
+targets:
+  Napu:
+    templates: [NapuApplication]
+    settings:
+      base:
+        # Sparkle is embedded for updates but loaded only when a release names its feed (Sources/Updates.swift). No code
+        # refers to it, so this drops its load command; otherwise dyld loads it at every launch, also for `napu`.
+        OTHER_LDFLAGS: ['$(inherited)', '-Wl,-dead_strip_dylibs']
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: local.wonderland.N.Debug
+  NapuStore:
+    templates: [NapuApplication]
+    settings:
+      base:
+        DEVELOPMENT_TEAM: NS2YBVJ86W
+        CODE_SIGN_IDENTITY: Apple Development
+        CODE_SIGN_ENTITLEMENTS: App/NapuStore.entitlements
+        ENABLE_APP_SANDBOX: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: '$(inherited) NAPU_APP_STORE'
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: local.wonderland.N.Store.Debug
+  NapuTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      # The tests live beside the app checkout. Release builds also work without that checkout.
+      - path: ../N_Work/Tests
+        optional: true
+    dependencies:
+      - target: Napu
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.wonderland.N.Tests
+        TEST_HOST: '$(BUILT_PRODUCTS_DIR)/Napu.app/Contents/MacOS/Napu'
+        BUNDLE_LOADER: '$(TEST_HOST)'
+schemes:
+  Napu:
+    build:
+      targets:
+        Napu: all
+        NapuTests: [test]
+    test:
+      targets: [NapuTests]
+      environmentVariables:
+        N_TEST_RUN: '1'
+  NapuStore:
+    build:
+      targets:
+        NapuStore: all
+    archive:
+      config: Release

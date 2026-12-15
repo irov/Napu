@@ -1,0 +1,11 @@
+Napu app icon
+
+The current frontal icon uses the palette of an earlier Napu illustration.
+That illustration used “Tragulus napu.jpg” by Brian Gratwicke as an
+anatomical reference.
+
+Photograph
+https://commons.wikimedia.org/wiki/File:Tragulus_napu.jpg
+
+Creative Commons Attribution 2.5 Generic
+https://creativecommons.org/licenses/by/2.5/
