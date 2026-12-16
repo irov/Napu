@@ -61,6 +61,7 @@ final class EditorAdapter: NSObject {
         engine = EditorTextView(editorFrame: frame)
         scrollView = EditorScrollView(frame: frame)
         super.init()
+        scrollView.contentView = EditorClipView(frame: scrollView.contentView.frame)
         scrollView.documentView = engine
         scrollView.clipsToBounds = true
         scrollView.hasVerticalScroller = true
@@ -122,7 +123,11 @@ final class EditorAdapter: NSObject {
         select(position.range, reveal: false)
         scrollView.layoutSubtreeIfNeeded()
         let clip = scrollView.contentView
-        clip.scroll(to: NSPoint(x: max(0, position.scrollX) - clip.contentInsets.left, y: max(0, position.scrollY)))
+        // A saved vertical offset can exceed the scroll range after the end padding shrinks.
+        var proposedBounds = clip.bounds
+        proposedBounds.origin.y = max(0, position.scrollY)
+        let y = clip.constrainBoundsRect(proposedBounds).minY
+        clip.scroll(to: NSPoint(x: max(0, position.scrollX) - clip.contentInsets.left, y: y))
         scrollView.reflectScrolledClipView(clip)
     }
 
@@ -476,5 +481,23 @@ private final class EditorScrollView: NSScrollView {
     override var scrollerStyle: NSScroller.Style {
         get { super.scrollerStyle }
         set { super.scrollerStyle = .legacy }
+    }
+}
+
+private final class EditorClipView: NSClipView {
+    // At the scroll limit the last line would sit against the status bar. A clip inset adds space
+    // below it while AppKit lays out the scrollbar and ruler at their full height.
+    override var contentInsets: NSEdgeInsets {
+        get { super.contentInsets }
+        set {
+            var insets = newValue
+            let viewportHeight = max(0, bounds.height - insets.top - insets.bottom)
+            if let editor = documentView as? NSTextView, editor.frame.height > viewportHeight,
+               let font = editor.typingAttributes[.font] as? NSFont {
+                let lineHeight = font.ascender - font.descender + font.leading
+                insets.bottom += lineHeight / 2
+            }
+            super.contentInsets = insets
+        }
     }
 }
